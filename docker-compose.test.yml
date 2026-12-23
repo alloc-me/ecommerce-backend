@@ -1,0 +1,60 @@
+services:
+  gateway:
+    ports: !reset []
+
+  gateway-2:
+    extends:
+      file: docker-compose.yml
+      service: gateway
+    ports: !reset []
+    environment:
+      CART_GRPC_ADDR: cart-2:50051
+      LOMS_GRPC_ADDR: loms-2:50052
+      NOTIFIER_GRPC_ADDR: notifier-2:50053
+    depends_on: !override
+      cart-2:
+        condition: service_started
+      loms-2:
+        condition: service_started
+      notifier-2:
+        condition: service_started
+
+  cart-2:
+    extends:
+      file: docker-compose.yml
+      service: cart
+    environment:
+      LOMS_GRPC_ADDR: loms-2:50052
+    depends_on: !override
+      postgres:
+        condition: service_healthy
+      loms-2:
+        condition: service_started
+
+  loms-2:
+    extends:
+      file: docker-compose.yml
+      service: loms
+
+  notifier-2:
+    extends:
+      file: docker-compose.yml
+      service: notifier
+
+  integration-tests:
+    build:
+      context: .
+      dockerfile: ./integration-tests/Dockerfile
+    environment:
+      GATEWAY_URL: http://gateway:8080
+      GATEWAY2_URL: http://gateway-2:8080
+      TEST_DATABASE_URL: postgres://ecommerce_user:12345@postgres:5432/ecommerce
+      KAFKA_BROKERS: kafka-single:9092
+      KAFKA_NOTIFICATIONS_TOPIC: order_status_notifications
+    depends_on:
+      gateway:
+        condition: service_started
+      gateway-2:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully

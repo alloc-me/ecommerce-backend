@@ -1,0 +1,51 @@
+syntax = "proto3";
+
+package ecommerce.billing.v1;
+
+option go_package = "github.com/igoroutine-courses/microservices.ecommerce.pkg/generated/billing/api/billing/v1;billing";
+
+option java_package = "courses.igoroutine.billing.v1";
+option java_multiple_files = true;
+
+service Billing {
+  rpc CreatePayment(CreatePaymentRequest) returns (Payment);
+  rpc GetPayment(GetPaymentRequest) returns (Payment);
+}
+
+message CreatePaymentRequest {
+  string external_id = 1 [json_name = "external_id"];
+  reserved 2;
+  reserved "order_id";
+  int64 amount_minor = 3 [json_name = "amount_minor"];
+  string currency = 4 [json_name = "currency"];
+  string user_id = 5 [json_name = "user_id"];
+}
+
+message GetPaymentRequest { string external_id = 1 [json_name = "external_id"]; }
+
+enum PaymentStatus {
+  PAYMENT_STATUS_UNSPECIFIED = 0;
+  PAYMENT_STATUS_SUCCEEDED = 1;
+  PAYMENT_STATUS_DECLINED = 2;
+}
+
+message Payment {
+  string payment_id = 1 [json_name = "payment_id"];
+  string external_id = 2 [json_name = "external_id"];
+  reserved 3;
+  reserved "order_id";
+  int64 amount_minor = 4 [json_name = "amount_minor"];
+  string currency = 5 [json_name = "currency"];
+  PaymentStatus status = 6 [json_name = "status"];
+  double risk_score = 7 [json_name = "risk_score"];
+  string model_version = 8 [json_name = "model_version"];
+  string decline_reason = 9 [json_name = "decline_reason"];
+  repeated RiskFactor risk_factors = 10 [json_name = "risk_factors"];
+  string user_id = 11 [json_name = "user_id"];
+}
+
+message RiskFactor {
+  string name = 1 [json_name = "name"];
+  double value = 2 [json_name = "value"];
+  double contribution = 3 [json_name = "contribution"];
+}

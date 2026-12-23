@@ -1,0 +1,15 @@
+.DS_Store
+.idea/
+.vscode/
+.env
+.env.*
+!.env.example
+/bin/
+/app
+/app.exe
+target/
+dist/
+__pycache__/
+*.test
+coverage.out
+.coverage

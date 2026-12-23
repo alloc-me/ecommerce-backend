@@ -1,0 +1,147 @@
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: ./gateway/Dockerfile
+    environment:
+      HTTP_PORT: '8080'
+      CART_GRPC_ADDR: cart:50051
+      LOMS_GRPC_ADDR: loms:50052
+      NOTIFIER_GRPC_ADDR: notifier:50053
+    ports:
+    - "127.0.0.1:8080:8080"
+    depends_on:
+      cart:
+        condition: service_started
+      loms:
+        condition: service_started
+      notifier:
+        condition: service_started
+  cart:
+    build:
+      context: .
+      dockerfile: ./cart/Dockerfile
+    environment:
+      GRPC_PORT: '50051'
+      LOMS_GRPC_ADDR: loms:50052
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce_user
+      POSTGRES_PASSWORD: '12345'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      loms:
+        condition: service_started
+  loms:
+    build:
+      context: .
+      dockerfile: ./loms/Dockerfile
+    environment:
+      GRPC_PORT: '50052'
+      BILLING_GRPC_ADDR: billing:50054
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce_user
+      POSTGRES_PASSWORD: '12345'
+      OUTBOX_WORKERS: '2'
+      OUTBOX_BATCH_SIZE: '5'
+      OUTBOX_FETCH_PERIOD: 200ms
+      OUTBOX_RETRY_PERIOD: 500ms
+      OUTBOX_SEND_TIMEOUT: 3s
+      OUTBOX_IN_PROGRESS_TTL: 10s
+      KAFKA_BROKERS: kafka-single:9092
+      KAFKA_NOTIFICATIONS_TOPIC: order_status_notifications
+    depends_on:
+      postgres:
+        condition: service_healthy
+      billing:
+        condition: service_started
+      kafka-init:
+        condition: service_completed_successfully
+  notifier:
+    build:
+      context: .
+      dockerfile: ./notifier/Dockerfile
+    environment:
+      GRPC_PORT: '50053'
+      POSTGRES_HOST: postgres
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce_user
+      POSTGRES_PASSWORD: '12345'
+      KAFKA_BROKERS: kafka-single:9092
+      KAFKA_NOTIFICATIONS_TOPIC: order_status_notifications
+      KAFKA_CONSUMER_GROUP: notifications
+    depends_on:
+      postgres:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+  billing:
+    build:
+      context: .
+      dockerfile: ./billing/Dockerfile
+    environment:
+      GRPC_PORT: '50054'
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_DB: ecommerce
+      POSTGRES_USER: ecommerce_user
+      POSTGRES_PASSWORD: '12345'
+    volumes:
+    - postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - pg_isready -h 127.0.0.1 -p 5432 -U ecommerce_user -d ecommerce
+      interval: 1s
+      timeout: 3s
+      retries: 30
+  kafka-single:
+    image: confluentinc/cp-kafka:7.6.1
+    hostname: kafka-single
+    environment:
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_NODE_ID: '1'
+      KAFKA_LISTENERS: PLAINTEXT://0.0.0.0:9092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka-single:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka-single:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: '1'
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: '1'
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: '0'
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_NUM_PARTITIONS: '2'
+    volumes:
+    - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test:
+      - CMD-SHELL
+      - kafka-broker-api-versions --bootstrap-server localhost:9092 >/dev/null 2>&1
+      interval: 2s
+      timeout: 5s
+      retries: 45
+  kafka-init:
+    image: confluentinc/cp-kafka:7.6.1
+    depends_on:
+      kafka-single:
+        condition: service_healthy
+    entrypoint:
+    - /bin/bash
+    - -ec
+    command:
+    - >
+      kafka-topics --bootstrap-server kafka-single:9092
+      --create --if-not-exists --topic order_status_notifications
+      --partitions 2 --replication-factor 1
+volumes:
+  postgres-data: null
+  kafka-data: null

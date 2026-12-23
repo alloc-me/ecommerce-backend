@@ -1,0 +1,67 @@
+version: '3'
+
+vars:
+  GO_PACKAGES: ./cart/... ./loms/... ./notifier/... ./gateway/... ./pkg/...
+  TEST_COMPOSE: docker compose -p ecommerce-backend-test -f docker-compose.yml -f docker-compose.test.yml
+  LOCAL_BIN: '{{.ROOT_DIR}}/bin'
+  EASYP: '{{.LOCAL_BIN}}/easyp{{exeExt}}'
+
+tasks:
+  up:
+    cmds:
+      - docker compose up --build -d
+
+  down:
+    cmds:
+      - docker compose down
+
+  test:
+    cmds:
+      - task: test-unit
+      - task: test-integration
+
+  test-unit:
+    cmds:
+      - go test -race -count=1 {{.GO_PACKAGES}}
+
+  test-integration:
+    cmds:
+      - '{{.TEST_COMPOSE}} up --build --wait gateway gateway-2'
+      - '{{.TEST_COMPOSE}} run --build --rm --no-deps integration-tests'
+
+  test-down:
+    cmds:
+      - '{{.TEST_COMPOSE}} down --volumes'
+
+  lint:
+    cmds:
+      - golangci-lint run {{.GO_PACKAGES}}
+
+  build:
+    cmds:
+      - go build {{.GO_PACKAGES}}
+
+  bin-deps:
+    env:
+      GOBIN: '{{.LOCAL_BIN}}'
+    cmds:
+      - go install github.com/easyp-tech/easyp/cmd/easyp@v0.12.4
+      - go install google.golang.org/protobuf/cmd/protoc-gen-go@v1.28.1
+      - go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@v1.2.0
+
+  generate:
+    deps: [bin-deps]
+    cmds:
+      - task: fast-generate
+
+  fast-generate:
+    cmds:
+      - 'EASYP_TARGET=go "{{.EASYP}}" mod download'
+      - rm -rf ./pkg/generated
+      - 'EASYP_TARGET=go PATH="{{.LOCAL_BIN}}:$PATH" "{{.EASYP}}" generate'
+      - task: billing-generate
+
+  billing-generate:
+    cmds:
+      - rm -rf ./billing/target/generated-sources/protobuf
+      - 'EASYP_TARGET=java "{{.EASYP}}" --cfg easyp.yaml generate'

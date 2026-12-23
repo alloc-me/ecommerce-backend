@@ -1,0 +1,21 @@
+syntax = "proto3";
+
+package github.com.igoroutine_courses.microservices.ecommerce.notifier.v1;
+
+option go_package = "github.com/igoroutine-courses/microservices.ecommerce.pkg/generated/notifier/api/v1;notifier";
+
+import "google/protobuf/empty.proto";
+import "buf/validate/validate.proto";
+
+service Notifier {
+    rpc SendOrderStatusChangedNotification(OrderStatusChangedNotificationRequest) returns (google.protobuf.Empty);
+}
+
+
+message OrderStatusChangedNotificationRequest {
+    string order_id = 1 [json_name = "order_id", (buf.validate.field).string = {uuid: true, pattern: "(?i)^.{14}7.{4}[89ab]"}];
+    string user_id = 2 [json_name = "user_id", (buf.validate.field).string = {uuid: true, pattern: "(?i)^.{14}7.{4}[89ab]"}];
+    string status = 3 [json_name = "status", (buf.validate.field).string = {in: ["awaiting_payment", "paid", "cancelled", "failed"]}];
+    string operation_id = 4 [json_name = "operation_id", (buf.validate.field).string = {uuid: true, pattern: "(?i)^.{14}7.{4}[89ab]"}];
+    int64 sequence = 5 [json_name = "sequence", (buf.validate.field).int64.gt = 0];
+}
